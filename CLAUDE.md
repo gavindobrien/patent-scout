@@ -11,9 +11,12 @@ prior-art angles, mechanical alternatives, etc.).
   edit done.
 - **Never commit real invention reports.** Only `reports/20260710-204904-sample-invention.md`
   (the sample invention) is allowed in git — everything else under `reports/`
-  contains real user inventions and must stay untracked. This is enforced by
-  `.gitignore` (`reports/*.md` with an exception for the sample report); don't
-  bypass it with `git add -f`.
+  currently holds AI-generated test inventions from development, not real
+  user disclosures, but must stay untracked regardless: real user invention
+  disclosures may land there once this tool is used for real, and the policy
+  should hold independent of what's currently in the directory. This is
+  enforced by `.gitignore` (`reports/*.md` with an exception for the sample
+  report); don't bypass it with `git add -f`.
 - **Domain options** are selected via the `--domain` flag (default `mechanical`).
   The valid values are `mechanical`, `software`, `hybrid`, `electrical`,
   `business-method`, `chemical-process`, and `pharma`. The authoritative list is
