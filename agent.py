@@ -597,6 +597,100 @@ async def run_interview(domain: str) -> str:
 # Orchestration
 # ---------------------------------------------------------------------------
 
+VALID_DOMAINS = [
+    "mechanical",
+    "software",
+    "hybrid",
+    "electrical",
+    "business-method",
+    "chemical-process",
+    "pharma",
+]
+
+DOMAIN_DISCLAIMERS: dict[str, str] = {
+    "mechanical": (
+        "This is an automated preliminary screen, not legal advice. It is not "
+        "a formal patentability or freedom-to-operate opinion, and it does not "
+        "replace a search and opinion from a licensed patent attorney or agent."
+    ),
+    "electrical": (
+        # currently byte-for-byte identical to "mechanical"
+        "This is an automated preliminary screen, not legal advice. It is not "
+        "a formal patentability or freedom-to-operate opinion, and it does not "
+        "replace a search and opinion from a licensed patent attorney or agent."
+    ),
+    "chemical-process": (
+        "This is an automated preliminary screen, not legal advice. It is not "
+        "a formal patentability or freedom-to-operate opinion, and it does not "
+        "replace a search and opinion from a licensed patent attorney or agent.\n\n"
+        "This screen assesses PROCESS/METHOD novelty only — the reaction "
+        "sequence, conditions, and catalyst choice. It does NOT perform "
+        "chemical structural search and is NOT appropriate for assessing "
+        "whether any compound or molecule involved is itself novel. A "
+        "compound/molecule novelty question requires a structural database "
+        "search (e.g. SciFinder, Reaxys, PubChem, CAS Registry) and a "
+        "chemistry-specialist patent search, neither of which this pipeline "
+        "performs."
+    ),
+    "software": (
+        "This is an automated preliminary screen, not legal advice. It is not "
+        "a formal patentability, eligibility, or freedom-to-operate opinion, "
+        "and it does not replace a search and opinion from a licensed patent "
+        "attorney or agent. §101 eligibility outcomes are highly sensitive to "
+        "exact claim drafting in ways this screen cannot fully anticipate."
+    ),
+    "hybrid": (
+        "This is an automated preliminary screen, not legal advice. It is not "
+        "a formal patentability, eligibility, or freedom-to-operate opinion, "
+        "and it does not replace a search and opinion from a licensed patent "
+        "attorney or agent. §101 eligibility outcomes are highly sensitive to "
+        "exact claim drafting in ways this screen cannot fully anticipate."
+    ),
+    "business-method": (
+        "This is an automated preliminary screen, not legal advice. It is not "
+        "a formal patentability, eligibility, or freedom-to-operate opinion, "
+        "and it does not replace a search and opinion from a licensed patent "
+        "attorney or agent. Business-method claims face heightened §101 "
+        "eligibility risk post-Alice, and eligibility outcomes are highly "
+        "sensitive to exact claim drafting in ways this screen cannot fully "
+        "anticipate."
+    ),
+    "pharma": (
+        "This is an automated preliminary screen, not legal advice, not a "
+        "formal patentability or freedom-to-operate opinion, and does not "
+        "replace a search and opinion from a licensed patent attorney or "
+        "agent — for pharmaceutical inventions, that consultation is not "
+        "optional, it is essential.\n\n"
+        "Structural search coverage is partial, not comprehensive. This "
+        "screen's structure-search step queries PubChem, a large public "
+        "compound database — not a comprehensive registry of every compound "
+        "ever disclosed. It does not guarantee coverage of compounds "
+        "disclosed only in patent claims/examples that were never deposited, "
+        "older or non-English literature, unpublished proprietary compounds, "
+        "or very recent disclosures not yet indexed. A 'no similar compound "
+        "found' result means exactly that — no match found IN PUBCHEM, in "
+        "this search — and must never be read as 'this compound is novel.' "
+        "True compound novelty requires a professional structural search "
+        "across commercial databases (CAS SciFinder, Reaxys) by a trained "
+        "searcher, which this tool does not perform.\n\n"
+        "This is not a comprehensive pharma patent search. Even combined "
+        "with general web/patent search, this screen has no access to "
+        "chemistry-specific patent search tools a professional pharma "
+        "search would use.\n\n"
+        "Hatch-Waxman Act, FDA Orange Book listings, and patent term "
+        "extension (PTE) are entirely OUT OF SCOPE. This tool does not "
+        "check Orange Book status, does not assess ANDA/Paragraph IV "
+        "exposure, does not consider patent term adjustment/extension, and "
+        "says nothing about regulatory exclusivity. These require separate, "
+        "specialized analysis.\n\n"
+        "Treat this screen as a rough, partial-coverage starting point for "
+        "a conversation with a patent attorney experienced in "
+        "pharmaceutical chemistry — never as a compound novelty "
+        "determination or a pharma strategy assessment."
+    ),
+}
+
+
 def build_main_system_prompt(domain: str) -> str:
     if domain == "hybrid":
         return """You are orchestrating a patentability screening pipeline for a HYBRID
@@ -699,13 +793,9 @@ Your job:
    recommendation leans on any element whose supporting citation was not
    Confirmed, say so explicitly here too.
 
-   ## Disclaimer
-   State clearly this is an automated preliminary screen, not legal advice,
-   not a formal patentability, eligibility, or freedom-to-operate opinion,
-   and does not replace a search and opinion from a licensed patent
-   attorney or agent. Note that §101 eligibility outcomes are highly
-   sensitive to exact claim drafting in ways this screen cannot fully
-   anticipate.
+   End the memo after ## Overall Assessment — do not write your own "##
+   Disclaimer" section. A standard one is appended automatically after you
+   save the file.
 
 7. Save this memo using the Write tool to the exact path given to you in
    the user prompt. Preserve the subagents' findings substantively — don't
@@ -799,13 +889,9 @@ Your job:
    recommendation leans on any element whose supporting citation was not
    Confirmed, say so explicitly here too.
 
-   ## Disclaimer
-   State clearly this is an automated preliminary screen, not legal advice,
-   not a formal patentability, eligibility, or freedom-to-operate opinion,
-   and does not replace a search and opinion from a licensed patent
-   attorney or agent. Note specifically that §101 eligibility outcomes are
-   highly sensitive to exact claim drafting in ways this screen cannot
-   fully anticipate.
+   End the memo after ## Overall Assessment — do not write your own "##
+   Disclaimer" section. A standard one is appended automatically after you
+   save the file.
 
 6. Save this memo using the Write tool to the exact path given to you in
    the user prompt. Preserve the subagents' findings substantively — don't
@@ -905,14 +991,9 @@ Your job:
    recommendation leans on any element whose supporting citation was not
    Confirmed, say so explicitly here too.
 
-   ## Disclaimer
-   State clearly this is an automated preliminary screen, not legal advice,
-   not a formal patentability, eligibility, or freedom-to-operate opinion,
-   and does not replace a search and opinion from a licensed patent
-   attorney or agent. Note specifically that business-method claims face
-   heightened §101 eligibility risk post-Alice, and that eligibility
-   outcomes are highly sensitive to exact claim drafting in ways this
-   screen cannot fully anticipate.
+   End the memo after ## Overall Assessment — do not write your own "##
+   Disclaimer" section. A standard one is appended automatically after you
+   save the file.
 
 6. Save this memo using the Write tool to the exact path given to you in
    the user prompt. Preserve the subagents' findings substantively — don't
@@ -1002,10 +1083,9 @@ Your job:
    the bottom. If the recommendation leans on any element whose supporting
    citation was not Confirmed, say so explicitly here too.
 
-   ## Disclaimer
-   State clearly this is an automated preliminary screen, not legal advice,
-   not a formal patentability or freedom-to-operate opinion, and does not
-   replace a search and opinion from a licensed patent attorney or agent.
+   End the memo after ## Overall Assessment — do not write your own "##
+   Disclaimer" section. A standard one is appended automatically after you
+   save the file.
 
 5. Save this memo using the Write tool to the exact path given to you in the
    user prompt. Preserve the subagents' findings substantively — don't
@@ -1120,18 +1200,9 @@ Your job:
    whose supporting citation was not Confirmed, say so explicitly here
    too.
 
-   ## Disclaimer
-   State clearly this is an automated preliminary screen, not legal advice,
-   not a formal patentability or freedom-to-operate opinion, and does not
-   replace a search and opinion from a licensed patent attorney or agent.
-   Explicitly and unambiguously state: this screen assesses PROCESS/METHOD
-   novelty only (the reaction sequence, conditions, and catalyst choice) —
-   it does NOT perform chemical structural search and is NOT appropriate
-   for assessing whether any compound or molecule involved is itself
-   novel. A compound/molecule novelty question requires a structural
-   database search (e.g. SciFinder, Reaxys, PubChem, CAS Registry) and a
-   chemistry-specialist patent search, neither of which this pipeline
-   performs.
+   End the memo after ## Overall Assessment — do not write your own "##
+   Disclaimer" section. A standard one is appended automatically after you
+   save the file.
 
 5. Save this memo using the Write tool to the exact path given to you in the
    user prompt. Preserve the subagents' findings substantively — don't
@@ -1246,42 +1317,9 @@ Your job:
    element whose supporting citation was not Confirmed, say so explicitly
    here too.
 
-   ## Disclaimer
-   This is an automated preliminary screen, not legal advice, not a formal
-   patentability or freedom-to-operate opinion, and does not replace a
-   search and opinion from a licensed patent attorney or agent — for
-   pharmaceutical inventions, that consultation is not optional, it is
-   essential.
-
-   State explicitly and in full:
-
-   "Structural search coverage is partial, not comprehensive. This
-   screen's structure-search step queries PubChem, a large public compound
-   database — not a comprehensive registry of every compound ever
-   disclosed. It does not guarantee coverage of compounds disclosed only
-   in patent claims/examples that were never deposited, older or
-   non-English literature, unpublished proprietary compounds, or very
-   recent disclosures not yet indexed. A 'no similar compound found'
-   result means exactly that — no match found IN PUBCHEM, in this search —
-   and must never be read as 'this compound is novel.' True compound
-   novelty requires a professional structural search across commercial
-   databases (CAS SciFinder, Reaxys) by a trained searcher, which this
-   tool does not perform.
-
-   This is not a comprehensive pharma patent search. Even combined with
-   general web/patent search, this screen has no access to chemistry-
-   specific patent search tools a professional pharma search would use.
-
-   Hatch-Waxman Act, FDA Orange Book listings, and patent term extension
-   (PTE) are entirely OUT OF SCOPE. This tool does not check Orange Book
-   status, does not assess ANDA/Paragraph IV exposure, does not consider
-   patent term adjustment/extension, and says nothing about regulatory
-   exclusivity. These require separate, specialized analysis.
-
-   Treat this screen as a rough, partial-coverage starting point for a
-   conversation with a patent attorney experienced in pharmaceutical
-   chemistry — never as a compound novelty determination or a pharma
-   strategy assessment."
+   End the memo after ## Overall Assessment — do not write your own "##
+   Disclaimer" section. A standard one is appended automatically after you
+   save the file.
 
 6. Save this memo using the Write tool to the exact path given to you in
    the user prompt. Preserve the subagents' findings substantively — don't
@@ -1364,10 +1402,9 @@ Your job:
    the bottom. If the recommendation leans on any element whose supporting
    citation was not Confirmed, say so explicitly here too.
 
-   ## Disclaimer
-   State clearly this is an automated preliminary screen, not legal advice,
-   not a formal patentability or freedom-to-operate opinion, and does not
-   replace a search and opinion from a licensed patent attorney or agent.
+   End the memo after ## Overall Assessment — do not write your own "##
+   Disclaimer" section. A standard one is appended automatically after you
+   save the file.
 
 5. Save this memo using the Write tool to the exact path given to you in the
    user prompt. Preserve the subagents' findings substantively — don't
@@ -1596,6 +1633,19 @@ Your job:
 """
 
 
+DISCLAIMER_HEADING_RE = re.compile(r"^#{1,6}[ \t]*disclaimer\b.*", re.IGNORECASE | re.MULTILINE | re.DOTALL)
+
+
+def apply_canonical_disclaimer(output_path: Path, domain: str) -> None:
+    text = output_path.read_text(encoding="utf-8")
+    match = DISCLAIMER_HEADING_RE.search(text)
+    if match:
+        console.print("  [yellow]Model wrote its own Disclaimer section despite instructions — stripping it.[/yellow]")
+        text = text[:match.start()]
+    text = text.rstrip() + "\n\n## Disclaimer\n" + DOMAIN_DISCLAIMERS[domain] + "\n"
+    output_path.write_text(text, encoding="utf-8")
+
+
 async def execute_and_report(prompt: str, options: ClaudeAgentOptions, output_path: Path) -> None:
     """Stream an agent run, showing live progress, and report the final
     output file location. Shared by every command that delegates to
@@ -1676,6 +1726,8 @@ Today's date is {today}. Save the final memo to exactly this path:
     console.print(f"  Output will be saved to: {output_path}\n")
 
     await execute_and_report(prompt, options, output_path)
+    if output_path.exists():
+        apply_canonical_disclaimer(output_path, domain)
 
 
 async def run_trend_scan(area: str) -> None:
@@ -1875,15 +1927,7 @@ def main() -> None:
     )
     parser.add_argument(
         "--domain",
-        choices=[
-            "mechanical",
-            "software",
-            "hybrid",
-            "electrical",
-            "business-method",
-            "chemical-process",
-            "pharma",
-        ],
+        choices=VALID_DOMAINS,
         default="mechanical",
         help=(
             "Type of invention. 'software' adds a §101 abstract-idea "
