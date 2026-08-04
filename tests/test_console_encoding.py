@@ -16,12 +16,26 @@ Run with:
     python tests/test_console_encoding.py
 """
 
+import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 import agent  # noqa: E402  (import after sys.path tweak; applies the stdout/stderr reconfigure)
+
+
+def test_console_encoding_script_succeeds():
+    # Run as a real subprocess, not in-process: pytest's own stdout capture
+    # replaces sys.stdout with an object that has no .reconfigure method
+    # (see the hasattr guard in agent.py), which would skip the exact fix
+    # this test exists to verify if called in-process under pytest.
+    result = subprocess.run(
+        [sys.executable, str(Path(__file__))],
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
 
 
 def main() -> None:

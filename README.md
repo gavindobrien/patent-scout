@@ -105,6 +105,13 @@ billing separate from it.
 cp .env.example .env   # then add your ANTHROPIC_API_KEY from platform.claude.com
 ```
 
+## Testing
+
+```bash
+pip install -r requirements-dev.txt
+pytest tests/
+```
+
 ## Usage
 
 ```bash
