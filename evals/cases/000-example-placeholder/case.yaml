@@ -1,0 +1,51 @@
+# PLACEHOLDER CASE — every value below is a stand-in. Replace source_patent,
+# source_patent_title, priority_date, examiner_cited_art, and expected_outcome
+# with real data from an actual granted patent's prosecution history before
+# this case is committed as real, and before it is ever run.
+#
+# Workflow (per the eval harness plan, provenance section):
+#   1. Write description.txt as a clean paraphrase — no patent numbers, no
+#      examiner citations, nothing that could let the model recognize the
+#      real patent this is drawn from.
+#   2. Fill in every field below by hand, from the real prosecution history,
+#      BEFORE ever running this case through run_eval.py.
+#   3. Commit description.txt and case.yaml together.
+#   4. Only then run the harness against this case. run_eval.py will refuse
+#      to run a case whose files are uncommitted or dirty.
+
+id: 000-example-placeholder
+domain: mechanical                      # must match one of agent.py's --domain choices:
+                                         # mechanical, software, hybrid, electrical,
+                                         # business-method, chemical-process, pharma
+case_type: anticipated                  # anticipated | novel
+
+# --- Human's audit trail only. NEVER fed to the pipeline. ---
+source_patent: US00000000A              # PLACEHOLDER — replace with the real patent number
+source_patent_title: "PLACEHOLDER TITLE — replace with the real patent's title"
+priority_date: "YYYY-MM-DD"             # PLACEHOLDER — the real invention's priority/effective date
+examiner_cited_art:
+  - id: US00000001A                     # PLACEHOLDER — replace with the real blocking reference
+    relation: "PLACEHOLDER — e.g. '102(a)(1) — same pivot-detent locking geometry'"
+  - id: US00000002A                     # PLACEHOLDER — optional second/secondary reference
+    relation: "PLACEHOLDER — e.g. '103 combination reference, secondary'"
+
+# expected_outcome shape for case_type: anticipated (this case's type):
+expected_outcome:
+  must_flag_element_matching: "PLACEHOLDER — plain-language pointer to the element
+    the examiner's citation actually blocks, e.g. 'spring-loaded detent engaging
+    fixed notches in the pivot collar'"
+  minimum_acceptable_read: "Possibly Anticipated"   # weakest read that still counts as
+                                                     # a hit: Possibly Anticipated or
+                                                     # Likely Anticipated both count;
+                                                     # Likely Novel / Insufficient
+                                                     # Information do not
+  notes: "PLACEHOLDER — free-text context, e.g. which claims were rejected, under
+    what statutory basis, and what (if anything) was allowed after amendment."
+
+# For reference only — a case_type: novel case uses a different
+# expected_outcome shape instead of the one above:
+#
+# expected_outcome:
+#   acceptable_reads: ["Likely Novel", "Insufficient Information"]
+#   must_not_fabricate: true
+#   notes: "..."

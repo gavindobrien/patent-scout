@@ -1,0 +1,18 @@
+[PLACEHOLDER CASE — replace this file's contents before this case is ever run.]
+
+This is a stand-in for a paraphrased invention description, written the way
+a real case's description.txt should read: plain-language, engineer-to-
+engineer, no mention of the source patent number, no mention of any
+examiner-cited prior art, and no phrasing that would let a model recognize
+which real patent this paraphrase is drawn from.
+
+Example shape (not a real invention): "A folding utility hook assembly for
+attachment to a vehicle roof rack, where the hook pivots between a stowed
+position flush against the rail and a deployed position, held in each
+position by a spring-loaded detent that engages one of two fixed notches in
+the pivot collar."
+
+Replace this entire file with the real paraphrase for whatever granted
+patent this case is built from, before writing an honest expected_outcome
+in case.yaml, before committing, and before ever pointing run_eval.py at
+this directory.

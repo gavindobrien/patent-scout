@@ -4,3 +4,6 @@ venv/
 reports/*.md
 !reports/20260710-204904-sample-invention.md
 reports/.gitkeep
+
+evals/runs/*
+!evals/runs/.gitkeep
