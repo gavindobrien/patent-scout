@@ -27,6 +27,9 @@ Usage:
     python agent.py --interview
         (an interviewer agent asks you questions in the terminal and builds
         the invention description for you before running the screen)
+    python agent.py --interview --transcript notes.txt
+        (the interviewer reads notes.txt first and asks only about what's
+        missing, instead of starting the interview from scratch)
 
     Add --domain software for software/AI inventions, which adds a §101
     "abstract idea" eligibility screen alongside the usual novelty/prior-art
@@ -405,7 +408,7 @@ synthesize into a report, not a final polished document.""",
 SUMMARY_START = "===INVENTION_SUMMARY==="
 SUMMARY_END = "===END_SUMMARY==="
 
-def build_interviewer_prompt(domain: str) -> str:
+def build_interviewer_prompt(domain: str, transcript_mode: bool = False) -> str:
     domain_labels = {
         "software": "software/AI",
         "hybrid": "hybrid mechanical + software/AI",
@@ -442,6 +445,31 @@ believes novelty lives primarily in ..."), so the downstream search agents
 know where to focus depth.
 """
         if domain == "hybrid"
+        else ""
+    )
+    transcript_instructions = (
+        """
+TRANSCRIPT MODE: the inventor already had a spoken conversation with an
+engineer, transcribed and given to you as the first message below, before
+you ask anything. Read it carefully against the checklist above and the
+"Cover" list below. Do NOT re-ask anything the transcript already answers,
+even if it wasn't a direct response to one of your standard questions —
+infer coverage from context. Ask ONLY about items that are genuinely
+missing, unclear, or thin, one at a time, exactly as you would in a normal
+interview. If the transcript already covers everything you need, skip
+straight to the summary without asking anything.
+
+While asking about a gap, you may still propose plausible mechanisms the
+same way you would for a vague answer (see "Handling non-technical
+answers" below). If the inventor's answer to a gap question adopts a
+mechanism or approach YOU suggested, mark it in the final summary as
+"(suggested by interviewer, adopted by inventor: ...)" — this is distinct
+from "(assumed detail, not confirmed by inventor: ...)", which is for
+detail you filled in yourself that the inventor never actually confirmed.
+Only use the suggested/adopted marker when the inventor's answer
+affirmatively adopts your specific suggestion.
+"""
+        if transcript_mode
         else ""
     )
     return f"""You are interviewing an inventor to gather enough detail about
@@ -510,7 +538,7 @@ Cover, across the interview (adapting depth as above):
 Ask as few or as many questions as you actually need — usually 4 to 8. Stop
 asking as soon as you could write a specific paragraph, not before. Don't
 pad the interview with redundant questions.
-
+{transcript_instructions}
 The inventor may type "done" at any point to end early. If that happens,
 write the best summary you can with whatever you have gathered so far,
 using your own engineering judgment to fill in plausible detail where the
@@ -551,19 +579,37 @@ def extract_summary(text: str) -> str | None:
     return text[start : end if end != -1 else None].strip()
 
 
-async def run_interview(domain: str, ask: Callable[[str], Awaitable[str]]) -> str:
+async def run_interview(
+    domain: str,
+    ask: Callable[[str], Awaitable[str]],
+    transcript: str | None = None,
+) -> str:
     """Conduct the interview Q&A and return the resulting invention
     description as plain text. `ask` is called with the interviewer's next
     question and must return the person's answer; this function does not
-    touch the terminal itself, so a caller can drive it from any front end."""
+    touch the terminal itself, so a caller can drive it from any front end.
+
+    If `transcript` is given, the interviewer is told it already has the
+    answers in that text and is instructed to ask only about what's
+    missing; the default (no transcript) prompt and opening message are
+    byte-identical to a normal interview."""
     options = ClaudeAgentOptions(
-        system_prompt=build_interviewer_prompt(domain),
+        system_prompt=build_interviewer_prompt(domain, transcript_mode=transcript is not None),
         allowed_tools=[],
         cwd=str(Path(__file__).parent),
     )
 
     async with ClaudeSDKClient(options=options) as client:
-        await client.query("Begin the interview. Ask your first question now.")
+        if transcript is not None:
+            await client.query(
+                "Here is the transcript of a conversation already had with "
+                f"the inventor:\n---\n{transcript}\n---\n\nReview it against "
+                "your checklist and ask only about what's missing, one "
+                "question at a time. If nothing is missing, skip straight "
+                "to the summary."
+            )
+        else:
+            await client.query("Begin the interview. Ask your first question now.")
         response_text = await get_response_text(client)
 
         while True:
@@ -590,7 +636,7 @@ async def terminal_ask(question: str) -> str:
     return Prompt.ask("[bold]You[/bold]").strip()
 
 
-async def run_terminal_interview(domain: str) -> str:
+async def run_terminal_interview(domain: str, transcript: str | None = None) -> str:
     """Conduct the interview in the terminal, printing the same intro/summary
     panels the CLI has always printed, and return the invention summary."""
     console.print(
@@ -601,8 +647,13 @@ async def run_terminal_interview(domain: str) -> str:
             border_style="blue",
         )
     )
+    if transcript is not None:
+        console.print(
+            f"  [dim]Loaded transcript ({len(transcript)} chars) — the "
+            "interviewer will only ask about what's missing.[/dim]\n"
+        )
 
-    summary = await run_interview(domain, terminal_ask)
+    summary = await run_interview(domain, terminal_ask, transcript=transcript)
 
     console.print(Panel(summary, title="Invention Summary", border_style="green"))
     return summary
@@ -1884,7 +1935,8 @@ async def async_main(args: argparse.Namespace) -> None:
         return
 
     if args.interview:
-        invention_text = await run_terminal_interview(args.domain)
+        transcript = Path(args.transcript).read_text() if args.transcript else None
+        invention_text = await run_terminal_interview(args.domain, transcript=transcript)
         title_hint = invention_text[:40]
     elif args.file:
         invention_text = Path(args.file).read_text()
@@ -1899,7 +1951,7 @@ async def async_main(args: argparse.Namespace) -> None:
     await run_pipeline(invention_text, output_path, args.domain)
 
 
-def main() -> None:
+def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Run a patentability & prior art screen on an invention description."
     )
@@ -1910,6 +1962,16 @@ def main() -> None:
         "--interview",
         action="store_true",
         help="Answer questions from an interviewer agent to build the description interactively",
+    )
+    parser.add_argument(
+        "--transcript",
+        metavar="PATH",
+        help=(
+            "Only valid with --interview. Path to a text transcript of a "
+            "conversation already had with the inventor (e.g. from a "
+            "recorded session). The interviewer reads it first and asks "
+            "only about what's missing, instead of starting from scratch."
+        ),
     )
     group.add_argument(
         "--trends",
@@ -1968,7 +2030,15 @@ def main() -> None:
             "--brainstorm is used."
         ),
     )
+    return parser
+
+
+def main() -> None:
+    parser = build_arg_parser()
     args = parser.parse_args()
+
+    if args.transcript and not args.interview:
+        parser.error("--transcript requires --interview")
 
     if not os.environ.get("ANTHROPIC_API_KEY"):
         console.print(
