@@ -293,6 +293,24 @@ section]` — never silently dropped. This exists because a hallucinated or
 mismatched patent number is exactly the kind of error that's easy to miss
 in an otherwise well-written memo and expensive to act on.
 
+## Web UI
+
+A thin FastAPI wrapper around the same `agent.py` functions the CLI uses —
+no separate interview or pipeline logic. Domain picker with the interview
+checklist on screen, the gap-question interview as a browser chat, a
+review screen to resolve every assumed/suggested detail before anything
+runs, and a live-progress pipeline run.
+
+```bash
+pip install -r requirements-web.txt
+python run_web.py                # serves http://127.0.0.1:8000
+```
+
+Don't run this via `uvicorn web.app:app --reload` — the Claude Agent SDK
+launches a subprocess per session, and uvicorn's reload watcher can kill
+or orphan it, especially on Windows. `run_web.py` always runs without
+reload.
+
 ## Architecture notes (why it's built this way)
 
 - **The interviewer uses a different interface than the other two agents.**

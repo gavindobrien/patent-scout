@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Patent Scout</title>
+<link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+<header>
+  <h1>Patent Scout</h1>
+  <p class="tagline">Patentability &amp; prior-art screening — not legal advice.</p>
+</header>
+
+<main>
+  <aside id="checklist-panel" hidden>
+    <h2>Interview checklist</h2>
+    <p id="checklist-domain-label"></p>
+    <ul id="checklist-items"></ul>
+    <ul id="checklist-extra-notes"></ul>
+  </aside>
+
+  <section id="screen-picker" class="screen">
+    <h2>1. Start an interview</h2>
+    <label for="domain-select">Domain</label>
+    <select id="domain-select"></select>
+    <p id="domain-help"></p>
+
+    <label for="transcript-input">Transcript (optional)</label>
+    <input type="file" id="transcript-input" accept=".txt" />
+    <p class="hint">
+      If you already have a transcript (e.g. from <code>transcribe.py</code>),
+      upload it here — the interviewer will ask only about what's missing.
+    </p>
+
+    <button id="start-interview-btn" type="button">Start interview</button>
+  </section>
+
+  <section id="screen-chat" class="screen" hidden>
+    <h2>2. Interview</h2>
+    <div id="chat-log"></div>
+    <form id="chat-form">
+      <input type="text" id="chat-input" autocomplete="off" placeholder="Your answer..." />
+      <button type="submit">Send</button>
+      <button type="button" id="chat-done-btn">Done</button>
+    </form>
+  </section>
+
+  <section id="screen-review" class="screen" hidden>
+    <h2>3. Review before running the screen</h2>
+    <div id="review-chips"></div>
+    <button id="run-pipeline-btn" type="button">Run patentability screen</button>
+  </section>
+
+  <section id="screen-run" class="screen" hidden>
+    <h2>4. Running the screen</h2>
+    <div id="run-log"></div>
+    <div id="run-result" hidden>
+      <p id="run-saved-path"></p>
+      <pre id="run-memo"></pre>
+    </div>
+  </section>
+</main>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
