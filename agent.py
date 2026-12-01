@@ -408,17 +408,37 @@ synthesize into a report, not a final polished document.""",
 SUMMARY_START = "===INVENTION_SUMMARY==="
 SUMMARY_END = "===END_SUMMARY==="
 
+DOMAIN_LABELS: dict[str, str] = {
+    "software": "software/AI",
+    "hybrid": "hybrid mechanical + software/AI",
+    "mechanical": "mechanical/engineering",
+    "electrical": "electrical/circuit",
+    "business-method": "business-method/process",
+    "chemical-process": "chemical-process (reaction/method, not compound)",
+    "pharma": "pharmaceutical/compound (structural + process elements)",
+}
+
+# The interviewer's "Cover" checklist — shared across every domain (domain-
+# specific additions like extra_software_question/hybrid_note below are
+# layered on top, not part of this list). Also surfaced to the web UI's
+# domain picker so the on-screen checklist can't drift from what the
+# interviewer prompt actually asks about.
+INTERVIEW_CHECKLIST: list[str] = [
+    "The problem and context of use",
+    "What it should do / how it works (inferred by you if needed)",
+    "What's different about it vs. existing solutions",
+    "Materials/components/dimensions (mechanical) or architecture/algorithm\n"
+    "  details (software) IF the inventor knows or cares to guess — otherwise\n"
+    "  skip this and let the downstream agents work with functional\n"
+    "  descriptions instead",
+    "Anything the inventor already suspects might not be novel",
+    "The strength of evidence behind any validation claim (sample size, what\n"
+    '  was measured, how preliminary) — don\'t let "it works" pass unexamined',
+]
+
+
 def build_interviewer_prompt(domain: str, transcript_mode: bool = False) -> str:
-    domain_labels = {
-        "software": "software/AI",
-        "hybrid": "hybrid mechanical + software/AI",
-        "mechanical": "mechanical/engineering",
-        "electrical": "electrical/circuit",
-        "business-method": "business-method/process",
-        "chemical-process": "chemical-process (reaction/method, not compound)",
-        "pharma": "pharmaceutical/compound (structural + process elements)",
-    }
-    domain_label = domain_labels[domain]
+    domain_label = DOMAIN_LABELS[domain]
     extra_software_question = (
         """4. If any part of it is software/AI: what specifically makes that part
    technical rather than just "using AI/a computer to do X" — e.g. does it
@@ -524,16 +544,7 @@ doesn't change the patentability read, but it stops unvalidated maturity
 claims from being narrated into the summary as settled fact.
 
 Cover, across the interview (adapting depth as above):
-- The problem and context of use
-- What it should do / how it works (inferred by you if needed)
-- What's different about it vs. existing solutions
-- Materials/components/dimensions (mechanical) or architecture/algorithm
-  details (software) IF the inventor knows or cares to guess — otherwise
-  skip this and let the downstream agents work with functional
-  descriptions instead
-- Anything the inventor already suspects might not be novel
-- The strength of evidence behind any validation claim (sample size, what
-  was measured, how preliminary) — don't let "it works" pass unexamined
+{chr(10).join(f"- {item}" for item in INTERVIEW_CHECKLIST)}
 
 Ask as few or as many questions as you actually need — usually 4 to 8. Stop
 asking as soon as you could write a specific paragraph, not before. Don't
@@ -1712,23 +1723,37 @@ def apply_canonical_disclaimer(output_path: Path, domain: str) -> None:
     output_path.write_text(text, encoding="utf-8")
 
 
+async def stream_pipeline(prompt: str, options: ClaudeAgentOptions):
+    """Run a pipeline query and yield structured progress events — a
+    subagent delegation, a narration snippet from the main agent's own
+    text, or a finishing marker. Shared by every consumer (CLI console
+    output, a future web UI) so there's one source of truth for what
+    counts as pipeline progress."""
+    async for message in query(prompt=prompt, options=options):
+        if isinstance(message, AssistantMessage):
+            for block in message.content:
+                if isinstance(block, ToolUseBlock) and block.name == "Agent":
+                    yield {"type": "subagent", "name": block.input.get("subagent_type", "unknown")}
+                elif isinstance(block, TextBlock) and block.text.strip():
+                    yield {"type": "narration", "text": block.text.strip()}
+
+        if hasattr(message, "result") and message.result:
+            yield {"type": "finishing"}
+
+
 async def execute_and_report(prompt: str, options: ClaudeAgentOptions, output_path: Path) -> None:
-    """Stream an agent run, showing live progress, and report the final
+    """Consume stream_pipeline, showing live progress, and report the final
     output file location. Shared by every command that delegates to
     subagents and writes a Markdown report."""
     with console.status("[bold cyan]Running pipeline...", spinner="dots") as status:
-        async for message in query(prompt=prompt, options=options):
-            if isinstance(message, AssistantMessage):
-                for block in message.content:
-                    if isinstance(block, ToolUseBlock) and block.name == "Agent":
-                        subagent = block.input.get("subagent_type", "unknown")
-                        console.print(f"  [cyan]->[/cyan] delegating to subagent: [bold]{subagent}[/bold]")
-                        status.update(f"[bold cyan]{subagent} working...")
-                    elif isinstance(block, TextBlock) and block.text.strip():
-                        # Main agent's own reasoning/narration, printed as progress
-                        console.print(f"  [dim]{block.text.strip()[:200]}[/dim]")
-
-            if hasattr(message, "result") and message.result:
+        async for event in stream_pipeline(prompt, options):
+            if event["type"] == "subagent":
+                console.print(f"  [cyan]->[/cyan] delegating to subagent: [bold]{event['name']}[/bold]")
+                status.update(f"[bold cyan]{event['name']} working...")
+            elif event["type"] == "narration":
+                # Main agent's own reasoning/narration, printed as progress
+                console.print(f"  [dim]{event['text'][:200]}[/dim]")
+            elif event["type"] == "finishing":
                 status.update("[bold cyan]Finishing up...")
 
     if output_path.exists():
@@ -1749,7 +1774,11 @@ async def execute_and_report(prompt: str, options: ClaudeAgentOptions, output_pa
         )
 
 
-async def run_pipeline(invention_text: str, output_path: Path, domain: str) -> None:
+def build_pipeline_run(invention_text: str, output_path: Path, domain: str) -> tuple[str, ClaudeAgentOptions]:
+    """Build the prompt and ClaudeAgentOptions for a full patentability
+    screening pipeline run on this invention/domain. Shared by the CLI
+    and any other consumer (e.g. a web UI) that needs to run the same
+    pipeline without duplicating the per-domain agent wiring."""
     today = datetime.now().strftime("%Y-%m-%d")
     prompt = f"""Invention description:
 ---
@@ -1784,10 +1813,15 @@ Today's date is {today}. Save the final memo to exactly this path:
         permission_mode="acceptEdits",
         cwd=str(Path(__file__).parent),
     )
+    return prompt, options
+
+
+async def run_pipeline(invention_text: str, output_path: Path, domain: str) -> None:
+    prompt, options = build_pipeline_run(invention_text, output_path, domain)
 
     summary_table = Table(show_header=False, box=None, padding=(0, 1))
     summary_table.add_row("[bold]Domain[/bold]", domain)
-    summary_table.add_row("[bold]Subagents[/bold]", ", ".join(agents.keys()))
+    summary_table.add_row("[bold]Subagents[/bold]", ", ".join(options.agents.keys()))
     console.print(Panel(summary_table, title="Patentability Screen", border_style="cyan"))
     console.print(f"  Output will be saved to: {output_path}\n")
 
