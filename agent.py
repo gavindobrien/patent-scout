@@ -48,6 +48,7 @@ import re
 import sys
 from datetime import datetime
 from pathlib import Path
+from typing import Awaitable, Callable
 
 from dotenv import load_dotenv
 from claude_agent_sdk import (
@@ -532,39 +533,34 @@ Until you are ready to end the interview, respond with ONLY your next
 question — no preamble, no summary, no markdown formatting."""
 
 
-async def run_interview(domain: str) -> str:
-    """Conduct an interactive Q&A with the user in the terminal and return
-    the resulting invention description as plain text."""
+async def get_response_text(client: ClaudeSDKClient) -> str:
+    text = ""
+    async for message in client.receive_response():
+        if isinstance(message, AssistantMessage):
+            for block in message.content:
+                if isinstance(block, TextBlock):
+                    text += block.text
+    return text
+
+
+def extract_summary(text: str) -> str | None:
+    if SUMMARY_START not in text:
+        return None
+    start = text.index(SUMMARY_START) + len(SUMMARY_START)
+    end = text.find(SUMMARY_END, start)
+    return text[start : end if end != -1 else None].strip()
+
+
+async def run_interview(domain: str, ask: Callable[[str], Awaitable[str]]) -> str:
+    """Conduct the interview Q&A and return the resulting invention
+    description as plain text. `ask` is called with the interviewer's next
+    question and must return the person's answer; this function does not
+    touch the terminal itself, so a caller can drive it from any front end."""
     options = ClaudeAgentOptions(
         system_prompt=build_interviewer_prompt(domain),
         allowed_tools=[],
         cwd=str(Path(__file__).parent),
     )
-
-    console.print(
-        Panel(
-            "Answer each question in your own words. Type 'done' at any point "
-            "to end early and let the interviewer work with what it has.",
-            title="Invention Interview",
-            border_style="blue",
-        )
-    )
-
-    async def get_response_text(client: ClaudeSDKClient) -> str:
-        text = ""
-        async for message in client.receive_response():
-            if isinstance(message, AssistantMessage):
-                for block in message.content:
-                    if isinstance(block, TextBlock):
-                        text += block.text
-        return text
-
-    def extract_summary(text: str) -> str | None:
-        if SUMMARY_START not in text:
-            return None
-        start = text.index(SUMMARY_START) + len(SUMMARY_START)
-        end = text.find(SUMMARY_END, start)
-        return text[start : end if end != -1 else None].strip()
 
     async with ClaudeSDKClient(options=options) as client:
         await client.query("Begin the interview. Ask your first question now.")
@@ -573,13 +569,9 @@ async def run_interview(domain: str) -> str:
         while True:
             summary = extract_summary(response_text)
             if summary:
-                console.print(
-                    Panel(summary, title="Invention Summary", border_style="green")
-                )
                 return summary
 
-            console.print(f"\n[bold blue]Interviewer:[/bold blue] {response_text.strip()}\n")
-            answer = Prompt.ask("[bold]You[/bold]").strip()
+            answer = (await ask(response_text.strip())).strip()
 
             if answer.lower() == "done":
                 await client.query(
@@ -591,6 +583,29 @@ async def run_interview(domain: str) -> str:
                 await client.query(answer)
 
             response_text = await get_response_text(client)
+
+
+async def terminal_ask(question: str) -> str:
+    console.print(f"\n[bold blue]Interviewer:[/bold blue] {question}\n")
+    return Prompt.ask("[bold]You[/bold]").strip()
+
+
+async def run_terminal_interview(domain: str) -> str:
+    """Conduct the interview in the terminal, printing the same intro/summary
+    panels the CLI has always printed, and return the invention summary."""
+    console.print(
+        Panel(
+            "Answer each question in your own words. Type 'done' at any point "
+            "to end early and let the interviewer work with what it has.",
+            title="Invention Interview",
+            border_style="blue",
+        )
+    )
+
+    summary = await run_interview(domain, terminal_ask)
+
+    console.print(Panel(summary, title="Invention Summary", border_style="green"))
+    return summary
 
 
 # ---------------------------------------------------------------------------
@@ -1869,7 +1884,7 @@ async def async_main(args: argparse.Namespace) -> None:
         return
 
     if args.interview:
-        invention_text = await run_interview(args.domain)
+        invention_text = await run_terminal_interview(args.domain)
         title_hint = invention_text[:40]
     elif args.file:
         invention_text = Path(args.file).read_text()
