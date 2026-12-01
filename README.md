@@ -56,7 +56,7 @@ This started as a way to combine two things: a mechanical engineering
 background and an interest in patent law. Instead of doing either
 separately, this tool encodes actual domain judgment from both sides —
 what counts as a distinct claimable mechanical element, and what counts as
-relevant prior art — into an agent pipeline, rather than just wrapping a
+relevant prior art, into an agent pipeline, rather than just wrapping a
 single API call in a script.
 
 It is a **screening tool**, not a substitute for a patent attorney. See the
