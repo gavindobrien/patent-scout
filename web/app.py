@@ -12,7 +12,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from fastapi import FastAPI
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -58,3 +58,26 @@ async def domains() -> list[dict]:
         }
         for domain in agent.VALID_DOMAINS
     ]
+
+
+@app.websocket("/ws/interview")
+async def ws_interview(websocket: WebSocket) -> None:
+    """One interview, one WebSocket connection, one ClaudeSDKClient session
+    — agent.run_interview's `ask` callback just relays each question/answer
+    over the socket, so the SDK session stays alive for the whole
+    conversation exactly like the CLI's terminal_ask does."""
+    await websocket.accept()
+    try:
+        start = await websocket.receive_json()
+        domain = start["domain"]
+        transcript = start.get("transcript") or None
+
+        async def ask(question: str) -> str:
+            await websocket.send_json({"type": "question", "text": question})
+            answer = await websocket.receive_json()
+            return answer["text"]
+
+        summary = await agent.run_interview(domain, ask, transcript=transcript)
+        await websocket.send_json({"type": "summary", "text": summary})
+    except WebSocketDisconnect:
+        pass
