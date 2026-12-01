@@ -1,7 +1,11 @@
 let domainsData = [];
 let transcriptText = null;
 let ws = null;
-let finalInventionText = null;
+let reviewBaseText = "";
+let reviewFlags = [];
+
+const FLAG_PATTERN =
+  /\((assumed detail, not confirmed by inventor|suggested by interviewer, adopted by inventor): ([^)]*)\)/g;
 
 const domainSelect = document.getElementById("domain-select");
 const domainHelp = document.getElementById("domain-help");
@@ -16,6 +20,7 @@ const chatForm = document.getElementById("chat-form");
 const chatInput = document.getElementById("chat-input");
 const chatDoneBtn = document.getElementById("chat-done-btn");
 const reviewChips = document.getElementById("review-chips");
+const reviewPreview = document.getElementById("review-preview");
 
 function showScreen(id) {
   for (const screen of document.querySelectorAll(".screen")) {
@@ -61,10 +66,132 @@ function sendAnswer(text) {
   chatInput.disabled = true;
 }
 
+function escapeHtml(str) {
+  const div = document.createElement("div");
+  div.textContent = str;
+  return div.innerHTML;
+}
+
 function enterReviewScreen(summary) {
-  finalInventionText = summary;
+  reviewBaseText = summary;
+  reviewFlags = [...summary.matchAll(FLAG_PATTERN)].map((match) => ({
+    start: match.index,
+    end: match.index + match[0].length,
+    kind: match[1].startsWith("assumed") ? "assumed" : "suggested",
+    detail: match[2],
+    decision: "accept", // "accept" | "edit" | "remove"
+    editedText: match[2],
+  }));
+
   showScreen("screen-review");
-  reviewChips.textContent = summary;
+  renderReviewPreview();
+  renderReviewChips();
+}
+
+function renderReviewPreview() {
+  let html = "";
+  let cursor = 0;
+  for (const flag of reviewFlags) {
+    html += escapeHtml(reviewBaseText.slice(cursor, flag.start));
+    html += `<mark class="${flag.kind}">${escapeHtml(reviewBaseText.slice(flag.start, flag.end))}</mark>`;
+    cursor = flag.end;
+  }
+  html += escapeHtml(reviewBaseText.slice(cursor));
+  reviewPreview.innerHTML = html;
+}
+
+function renderReviewChips() {
+  reviewChips.innerHTML = "";
+
+  if (reviewFlags.length === 0) {
+    const p = document.createElement("p");
+    p.className = "hint";
+    p.textContent = "No assumed or suggested details were flagged — nothing to resolve.";
+    reviewChips.appendChild(p);
+    return;
+  }
+
+  reviewFlags.forEach((flag) => {
+    const chip = document.createElement("div");
+    chip.className = "chip";
+
+    const kindLabel = document.createElement("div");
+    kindLabel.className = "chip-kind";
+    kindLabel.textContent =
+      flag.kind === "assumed" ? "Assumed detail, not confirmed by inventor" : "Suggested by interviewer, adopted";
+    chip.appendChild(kindLabel);
+
+    const detailText = document.createElement("div");
+    detailText.className = "chip-detail";
+    chip.appendChild(detailText);
+
+    const textarea = document.createElement("textarea");
+    textarea.value = flag.editedText;
+    textarea.hidden = true;
+    textarea.addEventListener("input", () => {
+      flag.editedText = textarea.value;
+      detailText.textContent = flag.editedText;
+    });
+    chip.appendChild(textarea);
+
+    function refresh() {
+      chip.classList.toggle("decision-remove", flag.decision === "remove");
+      textarea.hidden = flag.decision !== "edit";
+      detailText.textContent = flag.decision === "remove" ? "(will be removed)" : flag.editedText;
+    }
+
+    const actions = document.createElement("div");
+    actions.className = "chip-actions";
+
+    const acceptBtn = document.createElement("button");
+    acceptBtn.type = "button";
+    acceptBtn.textContent = "Accept";
+    acceptBtn.addEventListener("click", () => {
+      flag.decision = "accept";
+      flag.editedText = flag.detail;
+      textarea.value = flag.editedText;
+      refresh();
+    });
+
+    const editBtn = document.createElement("button");
+    editBtn.type = "button";
+    editBtn.textContent = "Edit";
+    editBtn.addEventListener("click", () => {
+      flag.decision = "edit";
+      refresh();
+      textarea.focus();
+    });
+
+    const removeBtn = document.createElement("button");
+    removeBtn.type = "button";
+    removeBtn.textContent = "Remove";
+    removeBtn.addEventListener("click", () => {
+      flag.decision = "remove";
+      refresh();
+    });
+
+    actions.append(acceptBtn, editBtn, removeBtn);
+    chip.appendChild(actions);
+    refresh();
+
+    reviewChips.appendChild(chip);
+  });
+}
+
+function reconstructInventionText() {
+  let result = "";
+  let cursor = 0;
+  for (const flag of reviewFlags) {
+    result += reviewBaseText.slice(cursor, flag.start);
+    if (flag.decision !== "remove") {
+      result += flag.editedText;
+    }
+    cursor = flag.end;
+  }
+  result += reviewBaseText.slice(cursor);
+  // A removed clause can leave a double space behind (nothing fills the
+  // gap where the parenthetical used to sit).
+  return result.replace(/ {2,}/g, " ");
 }
 
 function renderChecklist(domainValue) {

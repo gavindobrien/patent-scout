@@ -110,6 +110,19 @@ button#chat-done-btn {
 mark.assumed { background: var(--assumed); color: inherit; border-radius: 3px; }
 mark.suggested { background: var(--suggested); color: inherit; border-radius: 3px; }
 
+#review-preview {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 1rem;
+  margin-top: 1rem;
+  white-space: pre-wrap;
+  max-height: 30vh;
+  overflow-y: auto;
+}
+
+.chip.decision-remove { opacity: 0.55; }
+.chip .chip-detail { margin-top: 0.35rem; }
+
 .chip {
   border: 1px solid var(--border);
   border-radius: 8px;
