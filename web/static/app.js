@@ -21,6 +21,11 @@ const chatInput = document.getElementById("chat-input");
 const chatDoneBtn = document.getElementById("chat-done-btn");
 const reviewChips = document.getElementById("review-chips");
 const reviewPreview = document.getElementById("review-preview");
+const runPipelineBtn = document.getElementById("run-pipeline-btn");
+const runLog = document.getElementById("run-log");
+const runResult = document.getElementById("run-result");
+const runSavedPath = document.getElementById("run-saved-path");
+const runMemo = document.getElementById("run-memo");
 
 function showScreen(id) {
   for (const screen of document.querySelectorAll(".screen")) {
@@ -194,6 +199,61 @@ function reconstructInventionText() {
   return result.replace(/ {2,}/g, " ");
 }
 
+function appendRunLine(text) {
+  runLog.textContent += `${text}\n`;
+  runLog.scrollTop = runLog.scrollHeight;
+}
+
+async function startPipelineRun() {
+  const domain = domainSelect.value;
+  const inventionText = reconstructInventionText();
+
+  showScreen("screen-run");
+  runLog.textContent = "";
+  runResult.hidden = true;
+
+  const startResponse = await fetch("/api/pipeline/start", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ invention_text: inventionText, domain }),
+  });
+  const { run_id } = await startResponse.json();
+
+  const source = new EventSource(`/api/pipeline/stream/${run_id}`);
+
+  source.addEventListener("subagent", (event) => {
+    const data = JSON.parse(event.data);
+    appendRunLine(`-> delegating to subagent: ${data.name}`);
+  });
+
+  source.addEventListener("narration", (event) => {
+    const data = JSON.parse(event.data);
+    appendRunLine(data.text.slice(0, 200));
+  });
+
+  source.addEventListener("finishing", () => {
+    appendRunLine("Finishing up...");
+  });
+
+  source.addEventListener("done", (event) => {
+    const data = JSON.parse(event.data);
+    runSavedPath.textContent = `Memo saved to: ${data.path}`;
+    runMemo.textContent = data.memo;
+    runResult.hidden = false;
+    source.close();
+  });
+
+  source.addEventListener("error", (event) => {
+    if (event.data) {
+      const data = JSON.parse(event.data);
+      appendRunLine(`Error: ${data.text}`);
+    } else {
+      appendRunLine("Connection to the server was lost.");
+    }
+    source.close();
+  });
+}
+
 function renderChecklist(domainValue) {
   const domain = domainsData.find((d) => d.value === domainValue);
   if (!domain) return;
@@ -257,6 +317,10 @@ chatForm.addEventListener("submit", (event) => {
 chatDoneBtn.addEventListener("click", () => {
   if (!ws) return;
   sendAnswer("done");
+});
+
+runPipelineBtn.addEventListener("click", () => {
+  startPipelineRun();
 });
 
 loadDomains();
